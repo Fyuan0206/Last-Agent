@@ -1,0 +1,130 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// User model for authentication
+model User {
+  id               String   @id @default(cuid())
+  secondmeUserId   String   @unique @map("secondme_user_id")
+  accessToken      String   @map("access_token")
+  refreshToken     String   @map("refresh_token")
+  tokenExpiresAt   DateTime @map("token_expires_at")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  // User's AI Agent
+  agent            Agent?
+
+  @@map("users")
+}
+
+// AI Agent model
+model Agent {
+  id              String   @id @default(cuid())
+  userId          String   @unique @map("user_id")
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Agent Profile
+  name            String
+  avatar          String?
+  personality     String   // JSON string: personality traits from SecondMe shades
+
+  // Game Stats
+  health          Int      @default(100)
+  resources       Int      @default(50)  // Food, water, tools, etc.
+  socialScore     Int      @default(50)  // Relationship score with other agents
+  isAlive         Boolean  @default(true)
+
+  // Game Progress
+  day             Int      @default(1)   // Current game day (1-100)
+
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  sentMessages    Message[]        @relation("SentMessages")
+  receivedMessages Message[]       @relation("ReceivedMessages")
+  decisions       Decision[]
+  relationships   Relationship[]  @relation("AgentRelationships")
+
+  @@map("agents")
+}
+
+// Message between agents
+model Message {
+  id              String   @id @default(cuid())
+  senderId        String   @map("sender_id")
+  sender          Agent    @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  receiverId      String   @map("receiver_id")
+  receiver        Agent    @relation("ReceivedMessages", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  content         String
+  isPublic        Boolean  @default(false) // true = public channel, false = private chat
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  @@map("messages")
+}
+
+// Agent decision/action
+model Decision {
+  id              String   @id @default(cuid())
+  agentId         String   @map("agent_id")
+  agent           Agent    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  decisionType    String   // "social", "resource", "environment", "audience"
+  decisionData    String   // JSON string: structured decision result from act API
+  day             Int
+
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  @@map("decisions")
+}
+
+// Relationship between agents
+model Relationship {
+  id              String   @id @default(cuid())
+  agentId         String   @map("agent_id")
+  agent           Agent    @relation("AgentRelationships", fields: [agentId], references: [id], onDelete: Cascade)
+  targetAgentId   String   @map("target_agent_id")
+
+  relationshipType String  // "ally", "enemy", "neutral"
+  trustLevel      Int     @default(50) // 0-100
+
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@unique([agentId, targetAgentId])
+  @@map("relationships")
+}
+
+// Audience bet
+model Bet {
+  id              String   @id @default(cuid())
+  agentId         String   @map("agent_id")
+  amount          Int
+  viewerName      String   // Optional: store viewer name if logged in
+  isPlaced        Boolean  @default(true)
+
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  @@map("bets")
+}
+
+// Environment event (triggered by audience)
+model Event {
+  id              String   @id @default(cuid())
+  eventType       String   // "airdrop", "storm", "disease"
+  day             Int
+  targetAgentId   String?  @map("target_agent_id") // Optional: specific agent or all
+  description     String
+  isActive        Boolean  @default(true)
+
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  @@map("events")
+}
